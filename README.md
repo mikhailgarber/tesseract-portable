@@ -41,7 +41,8 @@ Publish `tessdata-4.1.0` before the first binary release (CI's test model).
 ## Verification
 
 Every build checks allowed dynamic dependencies, Linux GLIBC symbol versions, macOS
-ad-hoc signatures, `tesseract --version`, OCR of `test/hello.png`, and archive
+ad-hoc signatures, that macOS builds used only vcpkg's headers (not Homebrew's),
+`tesseract --version`, OCR of `test/hello.png` and `test/hello.jpg`, and archive
 completeness. Linux artifacts are also executed in a clean Debian Bookworm container.
 
 The test model is downloaded rather than committed. CI first tries this repository's

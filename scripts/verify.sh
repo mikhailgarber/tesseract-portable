@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${TEST_IMAGE:?TEST_IMAGE is required}"
+: "${TEST_IMAGES:?TEST_IMAGES (the directory of hello.png and hello.jpg) is required}"
 : "${TESTDATA:?TESTDATA is required}"
 
 binary="${1:?usage: verify.sh BINARY ARCHIVE}"
@@ -91,12 +91,14 @@ check_archive() {
 
 check_dependencies
 "$binary" --version
-if ! ocr_output="$("$binary" "$TEST_IMAGE" stdout --tessdata-dir "$(dirname "$TESTDATA")" -l eng 2>&1)"; then
-    printf 'OCR command failed:\n%s\n' "$ocr_output" >&2
-    exit 1
-fi
-if ! grep -F "$expected_text" <<<"$ocr_output" >/dev/null; then
-    printf 'OCR output did not contain %q:\n%s\n' "$expected_text" "$ocr_output" >&2
-    exit 1
-fi
+for image in hello.png hello.jpg; do
+    if ! ocr_output="$("$binary" "$TEST_IMAGES/$image" stdout --tessdata-dir "$(dirname "$TESTDATA")" -l eng 2>&1)"; then
+        printf 'OCR of %s failed:\n%s\n' "$image" "$ocr_output" >&2
+        exit 1
+    fi
+    if ! grep -F "$expected_text" <<<"$ocr_output" >/dev/null; then
+        printf 'OCR output of %s did not contain %q:\n%s\n' "$image" "$expected_text" "$ocr_output" >&2
+        exit 1
+    fi
+done
 check_archive

@@ -56,10 +56,38 @@ if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then
 else
     export VCPKG_BINARY_SOURCES="${VCPKG_BINARY_SOURCES:-clear;files,$HOME/.cache/vcpkg,readwrite}"
 fi
+if [[ "$(uname -s)" == Darwin ]]; then
+    # Without SDKROOT, Apple's compiler wrapper searches /usr/local/include before vcpkg's
+    # headers. On Intel Macs those are Homebrew's, which do not match the libraries linked here.
+    SDKROOT="$(xcrun --sdk macosx --show-sdk-path)"
+    export SDKROOT
+fi
 "$vcpkg_exe" install --triplet "$TARGET" --x-manifest-root "$root_dir"
+
+# Fails if a package was compiled with headers from outside vcpkg (macOS; ninja's record of
+# the headers each file used).
+check_headers() {
+    local build_dir headers foreign checked=false
+    for build_dir in "$vcpkg_root"/buildtrees/*/"$TARGET-rel"; do
+        [[ -f "$build_dir/build.ninja" ]] || continue
+        headers="$(ninja -C "$build_dir" -t deps)"
+        foreign="$(grep -oE '(/usr/local|/opt/homebrew|/Library/Frameworks)/[^ ]+' <<<"$headers" | sort -u || true)"
+        if [[ -n "$foreign" ]]; then
+            printf 'headers from outside vcpkg used in %s:\n%s\n' "$build_dir" "$foreign" >&2
+            return 1
+        fi
+        if grep -q "/vcpkg_installed/$TARGET/include/jpeglib.h" <<<"$headers"; then checked=true; fi
+    done
+    if [[ "$checked" == false ]]; then
+        printf 'no record of the headers used under %s/buildtrees\n' "$vcpkg_root" >&2
+        return 1
+    fi
+}
 
 binary="$root_dir/vcpkg_installed/$TARGET/tools/tesseract/$executable"
 if [[ "$(uname -s)" == Darwin ]]; then
+    # Elsewhere packages may come from the binary cache, which keeps no such record.
+    if [[ "${GITHUB_ACTIONS:-}" == 'true' ]]; then check_headers; fi
     strip "$binary"
     codesign --force -s - "$binary"
 fi
@@ -74,6 +102,6 @@ export OUTPUT_DIR="$output_dir"
 "$root_dir/scripts/package.sh"
 
 archive="$output_dir/tesseract-${tesseract_version}_${build_number}-${TARGET}.tar.gz"
-TEST_IMAGE="$root_dir/test/hello.png" \
+TEST_IMAGES="$root_dir/test" \
 TESTDATA="$testdata" \
 "$root_dir/scripts/verify.sh" "$binary" "$archive"
